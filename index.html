@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lens — Image to English Translator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&family=Noto+Sans:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">◐</span>
+      <div>
+        <h1>Lens</h1>
+        <p class="tagline">Read any image. Understand it in English.</p>
+      </div>
+    </div>
+    <button id="settingsBtn" class="ghost-btn" aria-expanded="false" aria-controls="settings">
+      ⚙ Settings
+    </button>
+  </header>
+
+  <section id="settings" class="settings card" hidden>
+    <div class="field">
+      <label for="apiKey">Anthropic API key</label>
+      <div class="key-row">
+        <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" />
+        <button id="toggleKey" class="ghost-btn small" type="button">Show</button>
+      </div>
+      <small>Stored only in this browser. Requests go straight from your browser to Anthropic.</small>
+    </div>
+    <div class="field-grid">
+      <div class="field">
+        <label for="model">Model</label>
+        <select id="model">
+          <option value="claude-sonnet-5-5" selected>Claude Sonnet 5.5 (balanced)</option>
+          <option value="claude-opus-5-5">Claude Opus 5.5 (most accurate)</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="style">Translation style</label>
+        <select id="style">
+          <option value="natural" selected>Natural, fluent English</option>
+          <option value="literal">Close to the original wording</option>
+        </select>
+      </div>
+    </div>
+    <label class="check">
+      <input id="remember" type="checkbox" checked /> Remember key on this device
+    </label>
+  </section>
+
+  <main class="layout">
+    <!-- LEFT: input -->
+    <section class="card input-card">
+      <div class="card-head">
+        <h2 class="card-title">1 · Your images</h2>
+        <span id="count" class="count"></span>
+      </div>
+
+      <div id="dropzone" class="dropzone" tabindex="0" role="button"
+           aria-label="Add images: click, drop files, or paste">
+        <input id="fileInput" type="file" accept="image/*" multiple hidden />
+        <div id="dropPrompt" class="drop-prompt">
+          <div class="drop-icon" aria-hidden="true">⬆</div>
+          <p><strong>Drop images</strong>, click to browse, or paste <kbd>Ctrl</kbd>+<kbd>V</kbd></p>
+          <small>Add as many as you like (up to 20) — signs, menus, documents, screenshots, handwriting</small>
+        </div>
+        <div id="thumbs" class="thumbs" hidden></div>
+      </div>
+
+      <label class="check combine">
+        <input id="combine" type="checkbox" />
+        <span>
+          <strong>Treat as pages of one document</strong>
+          <small>Reads all images together in order and gives one combined translation — best for multi-page letters or long screenshots.</small>
+        </span>
+      </label>
+
+      <div class="actions">
+        <button id="clearBtn" class="ghost-btn" type="button" disabled>Clear all</button>
+        <button id="translateBtn" class="primary-btn" type="button" disabled>
+          <span class="btn-label">Translate to English</span>
+          <span class="spinner" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <!-- RIGHT: output -->
+    <section class="card output-card">
+      <div class="card-head">
+        <h2 class="card-title">2 · Results</h2>
+        <button id="copyAllBtn" class="copy-btn" type="button" hidden>Copy all translations</button>
+      </div>
+
+      <div id="emptyState" class="empty-state">
+        <p>Each image's detected language, original text and English translation will appear here.</p>
+      </div>
+
+      <div id="results" class="results"></div>
+    </section>
+  </main>
+
+  <!-- Template for one result -->
+  <template id="resultTpl">
+    <article class="result">
+      <header class="result-head">
+        <img class="result-thumb" alt="" />
+        <div class="result-title">
+          <strong class="r-heading"></strong>
+          <span class="r-sub"></span>
+        </div>
+        <span class="r-state"></span>
+      </header>
+
+      <div class="r-error" hidden></div>
+
+      <div class="r-body" hidden>
+        <div class="lang-banner">
+          <div>
+            <span class="label">Detected language</span>
+            <div class="lang-name">
+              <span class="r-lang">—</span>
+              <span class="lang-native r-native"></span>
+            </div>
+            <div class="lang-meta">
+              <span class="chip r-script"></span>
+              <span class="chip r-code"></span>
+            </div>
+          </div>
+          <div class="confidence" title="Model's confidence in the language identification">
+            <span class="label">Confidence</span>
+            <div class="meter"><div class="meter-fill r-bar"></div></div>
+            <span class="conf-text r-conf"></span>
+          </div>
+        </div>
+
+        <div class="other-langs r-others" hidden></div>
+
+        <div class="text-block">
+          <div class="block-head">
+            <h3>Original text</h3>
+            <button class="copy-btn" data-copy="original">Copy</button>
+          </div>
+          <div class="text-box original r-original"></div>
+        </div>
+
+        <div class="text-block">
+          <div class="block-head">
+            <h3>English translation</h3>
+            <button class="copy-btn" data-copy="translation">Copy</button>
+          </div>
+          <div class="text-box translation r-translation"></div>
+        </div>
+
+        <details class="notes" hidden>
+          <summary>Translator's notes</summary>
+          <ul class="r-notes"></ul>
+        </details>
+      </div>
+    </article>
+  </template>
+
+  <footer class="footer">
+    Powered by Claude vision · Reads text directly from the image, identifies the language, and translates in context.
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
