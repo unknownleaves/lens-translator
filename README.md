@@ -18,7 +18,7 @@ Translate text in any image into English. Lens uses Claude's vision model to rea
 2. Click **⚙ Settings** and paste your Anthropic API key (get one at https://console.anthropic.com).
 3. Add images and press **Translate**.
 
-Your API key is stored only in your own browser and is sent only to Anthropic. It is never saved in this repository. Each visitor uses their own key.
+Your API key is sent to Anthropic. Optional persistence stores it unencrypted in browser localStorage; do not enable on shared devices. It is never saved in this repository. Each visitor uses their own key.
 
 ## Files
 
@@ -31,3 +31,15 @@ Your API key is stored only in your own browser and is sent only to Anthropic. I
 ## Hosting
 
 The site is plain HTML, CSS and JavaScript with no build step, so it runs on GitHub Pages as-is. Every change pushed to the `main` branch is published automatically within a minute or two.
+
+## Windows local testing
+
+Clone this branch, install Python 3, and run `powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Start-Lens.ps1` from the repository root. Open http://127.0.0.1:8765. No administrator rights are required. Stop the server with Ctrl+C.
+
+## Regression tests
+
+With Node.js 22 or newer, run `node --check script.js` and `node --test tests/response.test.cjs` from the repository root.
+
+## Remaining work
+
+Move API credentials behind a local or authenticated backend; verify available model IDs against Anthropic; add browser integration tests, cancellation, retry-only-failed behavior and performance benchmarks. Browser direct API access remains enabled for compatibility. Live translation requires a valid API key and incurs provider charges. No native executable is built.
