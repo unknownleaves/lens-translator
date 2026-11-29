@@ -46,7 +46,7 @@
     del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
   };
   const savedKey = store.get(STORAGE_KEY);
-  if (savedKey) el.apiKey.value = savedKey;
+  if (savedKey) { el.apiKey.value = savedKey; el.remember.checked = true; }
   else openSettings(true);
 
   // ---------- Settings ----------
