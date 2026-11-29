@@ -4,9 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lens — Image to English Translator</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&family=Noto+Sans:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -30,7 +27,7 @@
         <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" />
         <button id="toggleKey" class="ghost-btn small" type="button">Show</button>
       </div>
-      <small>Stored only in this browser. Requests go straight from your browser to Anthropic.</small>
+      <small>Requests go directly to Anthropic. Remembering a key stores it unencrypted in browser storage; leave disabled on shared devices.</small>
     </div>
     <div class="field-grid">
       <div class="field">
@@ -50,7 +47,7 @@
       </div>
     </div>
     <label class="check">
-      <input id="remember" type="checkbox" checked /> Remember key on this device
+      <input id="remember" type="checkbox" /> Remember key on this device
     </label>
   </section>
 
