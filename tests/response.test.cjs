@@ -1,0 +1,13 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync('script.js','utf8');
+const start = source.indexOf('  function validResult(');
+const end = source.indexOf('  // ---------- Translate ----------',start);
+assert.ok(start >= 0 && end > start);
+const {validResult,parseJson} = vm.runInNewContext(source.slice(start,end)+'\n({validResult,parseJson})');
+test('accepts no-text response',()=>assert.equal(validResult({has_text:false}),true));
+test('rejects malformed response',()=>{assert.equal(validResult({has_text:true}),false);assert.equal(validResult(null),false);});
+test('parses fenced JSON without stripping internal backticks',()=>assert.equal(parseJson('\x60\x60\x60json\n{"translation":"a\x60\x60\x60b"}\n\x60\x60\x60').translation,'a\x60\x60\x60b'));
+test('rejects invalid JSON',()=>assert.equal(parseJson('not json'),null));

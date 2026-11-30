@@ -12,8 +12,8 @@
   --bad: #b91c1c;
   --radius: 14px;
   --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(40,30,10,.06);
-  --serif: "Fraunces", Georgia, serif;
-  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   /* Wide script coverage for original text (Arabic, CJK, Devanagari, Cyrillic…) */
   --world: "Noto Sans", "Segoe UI", "Hiragino Sans", "Microsoft YaHei", "Noto Sans CJK SC",
            "Noto Sans Arabic", "Noto Sans Devanagari", system-ui, sans-serif;
@@ -456,5 +456,14 @@ kbd {
   padding: .6rem .8rem;
 }
 .result .lang-name { font-size: 1.35rem; }
+
+/* ---------- Desktop mode ---------- */
+.top-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
+.mode-badge {
+  font-size: .78rem; font-weight: 600;
+  padding: .3rem .7rem; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent);
+}
+.ghost-btn.attention { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
 [hidden] { display: none !important; }

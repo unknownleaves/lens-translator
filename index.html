@@ -4,9 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lens — Image to English Translator</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&family=Noto+Sans:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d1b16'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%23fb7a3c' stroke-width='5'/%3E%3Cpath d='M32 14a18 18 0 0 1 0 36z' fill='%23fb7a3c'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -18,19 +16,30 @@
         <p class="tagline">Read any image. Understand it in English.</p>
       </div>
     </div>
-    <button id="settingsBtn" class="ghost-btn" aria-expanded="false" aria-controls="settings">
-      ⚙ Settings
-    </button>
+    <div class="top-actions">
+      <span id="modeBadge" class="mode-badge" hidden></span>
+      <button id="updateBtn" class="ghost-btn" type="button" hidden>Check for updates</button>
+      <button id="settingsBtn" class="ghost-btn" aria-expanded="false" aria-controls="settings">
+        ⚙ Settings
+      </button>
+    </div>
   </header>
 
   <section id="settings" class="settings card" hidden>
-    <div class="field">
+    <div id="engineField" class="field" hidden>
+      <label for="engine">Translation engine</label>
+      <select id="engine">
+        <option value="local">This PC — free, offline, private</option>
+        <option value="claude">Claude API — most accurate, needs a key</option>
+      </select>
+    </div>
+    <div id="keyField" class="field">
       <label for="apiKey">Anthropic API key</label>
       <div class="key-row">
         <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" />
         <button id="toggleKey" class="ghost-btn small" type="button">Show</button>
       </div>
-      <small>Stored only in this browser. Requests go straight from your browser to Anthropic.</small>
+      <small>Requests go directly to Anthropic. Remembering a key stores it unencrypted in browser storage; leave disabled on shared devices.</small>
     </div>
     <div class="field-grid">
       <div class="field">
@@ -49,8 +58,15 @@
         </select>
       </div>
     </div>
-    <label class="check">
-      <input id="remember" type="checkbox" checked /> Remember key on this device
+    <div id="qualityField" class="field" hidden>
+      <label for="quality">Accuracy</label>
+      <select id="quality">
+        <option value="best" selected>Best — reads first, then translates (recommended)</option>
+        <option value="fast">Fast — one step, quicker on slow PCs</option>
+      </select>
+    </div>
+    <label id="rememberField" class="check">
+      <input id="remember" type="checkbox" /> Remember key on this device
     </label>
   </section>
 
