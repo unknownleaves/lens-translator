@@ -37,9 +37,10 @@ def apply(root):
     style.configure("TScrollbar", background="#29475e", troughcolor=FIELD, arrowcolor=MUTED, bordercolor=FIELD, lightcolor="#29475e", darkcolor="#29475e", gripcount=0, arrowsize=10)
     style.configure("TPanedwindow", background=BG)
     style.configure("Sash", sashthickness=6, background=PANEL)
-    style.configure("TNotebook", background=BG, borderwidth=0)
+    style.configure("TNotebook", background=BG, borderwidth=0, lightcolor=BG, darkcolor=BG, bordercolor=BG)
     style.configure("TNotebook.Tab", background=PANEL, foreground=MUTED, padding=(12,7), lightcolor=PANEL, darkcolor=PANEL, bordercolor=BG)
     style.map("TNotebook.Tab", background=[("selected",FIELD)], foreground=[("selected",TEXT)])
+    rounded_elements(root, style)
 
 def icon(size=128):
     im=Image.new("RGBA",(256,256),(0,0,0,0))
@@ -52,3 +53,34 @@ def icon(size=128):
     for x,y,sx,sy in [(28,28,1,1),(228,28,-1,1),(28,228,1,-1),(228,228,-1,-1)]:
         d.line((x+sx*24,y,x,y,x,y+sy*24),fill=TEXT,width=6)
     return im.resize((size,size),Image.Resampling.LANCZOS)
+
+def rounded_elements(root, style):
+    # Nine-slice raster elements keep corners smooth at arbitrary widget widths.
+    # References must live for the lifetime of the interpreter.
+    root.lens_theme_images = []
+    def asset(fill, outline, size=(36,36), radius=9):
+        w,h=size
+        im=Image.new("RGBA",(w*3,h*3),(0,0,0,0))
+        draw=ImageDraw.Draw(im)
+        draw.rounded_rectangle((2,2,w*3-3,h*3-3),radius=radius*3,fill=fill,outline=outline,width=3)
+        photo=ImageTk.PhotoImage(im.resize(size,Image.Resampling.LANCZOS),master=root)
+        root.lens_theme_images.append(photo)
+        return photo
+    def button(name, normal, hover, pressed, disabled, border):
+        images=[asset(c,border) for c in (normal,hover,pressed,disabled)]
+        focus=asset(normal,"#59bdeb")
+        element=name+".rounded"
+        style.element_create(element,"image",images[0],("disabled",images[3]),("pressed",images[2]),("active",images[1]),("focus",focus),border=12,sticky="nsew")
+        style.layout(name,[ (element,{"sticky":"nsew","children":[("Button.padding",{"sticky":"nsew","children":[("Button.label",{"sticky":"nsew"})]})]}) ])
+    button("TButton","#142f45","#214764","#10283e","#102337","#29475e")
+    button("Accent.TButton",TEAL,"#5debdc","#0caa9b","#102337","#168b87")
+    button("Compact.TButton","#142f45","#214764","#10283e","#102337","#29475e")
+    button("Nav.TButton","#10283e","#214764","#142f45","#102337","#29475e")
+    for orient in ("Vertical","Horizontal"):
+        name=orient+".TScrollbar"
+        track=asset(FIELD,FIELD,(24,24),6)
+        thumb=asset("#36546d","#36546d",(24,24),6)
+        active=asset("#53758f","#53758f",(24,24),6)
+        style.element_create(orient+".Lens.trough","image",track,border=8,sticky="nsew")
+        style.element_create(orient+".Lens.thumb","image",thumb,("active",active),border=8,sticky="nsew")
+        style.layout(name,[(orient+".Lens.trough",{"sticky":"nswe","children":[(orient+".Lens.thumb",{"sticky":"nswe","expand":1})]})])
