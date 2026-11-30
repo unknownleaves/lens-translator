@@ -36,7 +36,10 @@ class App:
         pane = ttk.Panedwindow(root, orient="horizontal")
         pane.pack(fill="both", expand=True, padx=12)
         left = ttk.Frame(pane)
-        self.list = tk.Listbox(left, exportselection=False)
+        self.list = tk.Listbox(left, exportselection=False, width=42)
+        horizontal = ttk.Scrollbar(left, orient="horizontal", command=self.list.xview)
+        self.list.configure(xscrollcommand=horizontal.set)
+        horizontal.pack(side="bottom", fill="x")
         scroll = ttk.Scrollbar(left, command=self.list.yview)
         self.list.config(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
@@ -138,12 +141,19 @@ class App:
                     self.list.insert(i, ("[Failed] " if "error" in r else "[Done] ") + p.name)
                     if selected:
                         self.list.selection_set(selected[0])
-                    self.progress.step()
+                    self.progress.configure(value=float(self.progress["value"]) + 1)
                     self.status.set(f"Processed: {p.name}")
                     self.show()
                 else:
                     self.busy = False
-                    self.status.set(event[1])
+                    success = sum("translation" in r for r in self.results.values())
+                    failed = sum("error" in r for r in self.results.values())
+                    self.status.set(f"{event[1]} | {success} successful, {failed} failed, {len(self.paths)-success-failed} pending.")
+                    if self.paths and not self.list.curselection():
+                        index = next((i for i,p in enumerate(self.paths) if "error" in self.results.get(p, {})), 0)
+                        self.list.selection_set(index)
+                        self.list.see(index)
+                        self.show()
                     for b in self.buttons:
                         b.configure(state="normal")
                     self.combo.configure(state="readonly")
@@ -154,6 +164,8 @@ class App:
     def show(self, event=None):
         selection = self.list.curselection()
         result = self.results.get(self.paths[selection[0]], {}) if selection else {}
+        if selection and "error" in result:
+            self.status.set(f"{self.paths[selection[0]].name}: {result['error']}")
         for box, value in [(self.original,result.get("original","")), (self.translation,result.get("translation",result.get("error","")))]:
             box.configure(state="normal")
             box.delete("1.0","end")
