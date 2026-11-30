@@ -19,7 +19,7 @@ The desktop app can also switch to the Claude API in **⚙ Settings** when you w
 Open **PowerShell** (Start menu → type "PowerShell") and paste:
 
 ```powershell
-irm https://raw.githubusercontent.com/unknownleaves/lens-translator/chatgpt/desktop-offline/Setup-Lens.ps1 | iex
+irm https://raw.githubusercontent.com/unknownleaves/lens-translator/main/Setup-Lens.ps1 | iex
 ```
 
 The installer sets up Git, Python 3.11 and Ollama if they're missing, installs Lens to `%LOCALAPPDATA%\Lens`, downloads the vision model that suits your PC (8B with 16 GB+ RAM, otherwise 4B), and adds a **Lens** shortcut to the Desktop and Start menu. The first run downloads several GB.

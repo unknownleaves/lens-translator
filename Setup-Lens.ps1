@@ -1,13 +1,13 @@
 # Lens one-step installer for Windows.
 # Run in PowerShell (no admin needed):
-#   irm https://raw.githubusercontent.com/unknownleaves/lens-translator/chatgpt/desktop-offline/Setup-Lens.ps1 | iex
+#   irm https://raw.githubusercontent.com/unknownleaves/lens-translator/main/Setup-Lens.ps1 | iex
 # Installs Git, Python 3.11 and Ollama (via winget) if missing, downloads Lens,
 # downloads a local vision model, and adds "Lens" shortcuts to the Desktop and Start menu.
 # Safe to re-run: it repairs or updates an existing install.
 
 $ErrorActionPreference = 'Stop'
 $Repo    = 'https://github.com/unknownleaves/lens-translator.git'
-$Branch  = 'chatgpt/desktop-offline'
+$Branch  = 'main'
 $Install = Join-Path $env:LOCALAPPDATA 'Lens'
 
 function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
@@ -73,10 +73,10 @@ if (!$Ollama) { throw 'Ollama install did not complete. Close PowerShell, reopen
 # 4. Download or update Lens
 Step 'Downloading Lens'
 if (Test-Path (Join-Path $Install '.git')) {
-    git -C $Install fetch --no-tags origin $Branch
-    git -C $Install checkout $Branch
-    git -C $Install merge --ff-only "origin/$Branch"
-    if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not fast-forward; keeping the current version.' }
+    git -C $Install fetch --no-tags $Repo "+refs/heads/${Branch}:refs/remotes/origin/$Branch"
+    if ($LASTEXITCODE -ne 0) { throw 'Download from GitHub failed. Check your internet connection.' }
+    git -C $Install checkout -q -B $Branch "origin/$Branch"
+    if ($LASTEXITCODE -ne 0) { throw 'Could not update the existing Lens folder. Delete it and run this again.' }
 } else {
     if (Test-Path $Install) { Remove-Item $Install -Recurse -Force }
     git clone --branch $Branch --single-branch $Repo $Install
