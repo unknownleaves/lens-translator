@@ -9,7 +9,7 @@ class QueueTests(unittest.TestCase):
             paths = [Path(folder) / f"{i}.png" for i in range(501)]
             for p in paths:
                 p.touch()
-            self.assertEqual(list(collect(paths + paths)), paths)
+            self.assertEqual(list(collect(paths + paths)), [p.resolve() for p in paths])
     def test_unsupported_and_missing(self):
         with tempfile.TemporaryDirectory() as folder:
             p = Path(folder) / "test.txt"
