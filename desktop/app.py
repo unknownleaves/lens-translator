@@ -57,7 +57,7 @@ class App:
         shell.pack(fill="both", expand=True)
         nav = ttk.Frame(shell, padding=(12,18))
         nav.pack(side="left", fill="y")
-        ttk.Label(nav, image=self.sidebar_icon).pack(anchor="w", pady=(0,8))
+        ttk.Label(nav, image=self.sidebar_icon).pack(anchor="w", pady=(0,10))
         ttk.Label(nav, text="Lens Desktop", style="Heading.TLabel").pack(anchor="w")
         ttk.Label(nav, text="OFFLINE TRANSLATOR", style="Muted.TLabel").pack(anchor="w", pady=(3,24))
         ttk.Button(nav, text="Translate", style="Accent.TButton", command=lambda: self.list.focus_set()).pack(fill="x", pady=4)
@@ -73,7 +73,7 @@ class App:
         ttk.Label(bar, text="Translation workspace", style="Title.TLabel").pack(anchor="w")
         ttk.Label(bar, text="Translate images into English using your local AI model.", style="Muted.TLabel").pack(anchor="w")
         controls = ttk.Frame(bar)
-        controls.pack(fill="x", pady=(14,8))
+        controls.pack(fill="x", pady=(12,10))
         self.buttons = []
         for label, cmd in [("Add images", self.add), ("Add folder", self.folder), ("Clear", self.clear), ("Export JSON", self.export), ("Translate pending", self.run)]:
             b = ttk.Button(controls, text=label, command=cmd, style="Accent.TButton" if label == "Translate pending" else "TButton")
@@ -98,7 +98,7 @@ class App:
         pane.pack(fill="both", expand=True, pady=(8,0))
         left = ttk.Frame(pane, padding=(8,4,8,8), style="Card.TFrame")
         self.queue_title = tk.StringVar(value="Images (0)")
-        ttk.Label(left, textvariable=self.queue_title, style="Heading.TLabel").pack(anchor="w", pady=8)
+        ttk.Label(left, textvariable=self.queue_title, style="CardHeading.TLabel").pack(anchor="w", pady=8)
         self.list = tk.Listbox(left, exportselection=False, width=16, font=("Segoe UI",10), bg=theme.FIELD, fg=theme.TEXT, selectbackground="#176183", selectforeground=theme.TEXT, relief="flat", highlightthickness=0, activestyle="none")
         horizontal = ttk.Scrollbar(left, orient="horizontal", command=self.list.xview)
         self.list.configure(xscrollcommand=horizontal.set)
@@ -110,7 +110,7 @@ class App:
         pane.add(left, weight=1)
         right = ttk.Frame(pane, padding=(8,4,8,8), style="Card.TFrame")
         self.preview_title = tk.StringVar(value="Original image")
-        ttk.Label(right, textvariable=self.preview_title, style="Heading.TLabel").pack(anchor="w", pady=8)
+        ttk.Label(right, textvariable=self.preview_title, style="CardHeading.TLabel").pack(anchor="w", pady=8)
         tools = ttk.Frame(right)
         tools.pack(side="bottom", fill="x", pady=(8,0))
         for column in range(5):
@@ -127,7 +127,7 @@ class App:
         self.canvas.create_text(150,100,text="Select an image",fill=theme.MUTED)
         self.canvas.bind("<Configure>", self.resize_preview)
         output = ttk.Frame(pane, padding=(8,4,8,8), style="Card.TFrame")
-        ttk.Label(output, text="Translation results", style="Heading.TLabel").pack(anchor="w", pady=8)
+        ttk.Label(output, text="Translation results", style="CardHeading.TLabel").pack(anchor="w", pady=8)
         tabs = ttk.Notebook(output)
         tabs.pack(fill="both", expand=True)
         english = ttk.Frame(tabs, padding=6)
@@ -209,8 +209,8 @@ class App:
 
     def textbox(self, parent, title):
         header=ttk.Frame(parent)
-        header.pack(fill="x", pady=6)
-        ttk.Label(header, text=title, style="Heading.TLabel").pack(side="left")
+        header.pack(fill="x", pady=(0,6))
+        ttk.Label(header, text=title, style="Muted.TLabel").pack(side="left")
         frame = ttk.Frame(parent)
         frame.pack(fill="both", expand=True)
         widget = tk.Text(frame, wrap="word", font=("Segoe UI", 12), width=24, height=8, bg=theme.FIELD, fg=theme.TEXT, insertbackground=theme.TEXT, selectbackground="#176183", relief="flat", highlightthickness=0, padx=12, pady=10)
@@ -490,6 +490,12 @@ class App:
             self.root.destroy()
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("unknownleaves.LensDesktop")
+        except (AttributeError, OSError):
+            pass
     root = tk.Tk()
     App(root)
     root.mainloop()
