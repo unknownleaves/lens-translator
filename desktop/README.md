@@ -1,5 +1,7 @@
-# Lens Desktop (experimental)
-Windows: install Python 3.11 x64 and run Install-Desktop.ps1 from repository root. Setup installs Tesseract, dependencies and OCR data. Select source language, Download language pack, Add images or Add folder, then Translate pending. Subsequent runs use Start-Desktop.ps1. Translation uses installed local models; Argos may require additional segmentation model downloads depending on language and version. English needs no translation pack. Source language is manually selected for a whole batch. No fixed count limit; each file is bounded to 100 MB and 40 MP. Cancellation occurs between images; results are in memory until exported. Folder import is nonrecursive. TIFF reads first frame only. No native executable or Tauri build yet; Linux/macOS require manual Python/Tesseract setup. No handwriting accuracy guarantee. Language package availability and licensing vary; verify before redistribution. Windows dependency installation and live OCR/translation are unverified. Planned: auto detection, preview, capture, PDF, persistent queue, native packaging, accuracy and memory benchmarks.
+# Lens Desktop
 
-## In-app updates
-After installing the updater with one final git pull, Lens checks the official desktop branch on startup. Click Check for updates or Install update in the toolbar. Updates require internet and Git, reject modified tracked files and divergent histories, and use fast-forward only. Export results before restarting. Models and virtual environment are retained; future dependency or model changes may require separate setup. The updater is not a signed release installer and has not been verified on Windows.
+See the main [README](../README.md) for installation.
+
+`app.py` starts `server.py` on 127.0.0.1 (ports 8765–8775) and opens the shared Lens interface in an Edge or Chrome app window. The page detects the local server and offers the on-device engine. Translation requests go to `vision.py`, which talks to Ollama on 127.0.0.1:11434.
+
+The server only answers requests addressed to `127.0.0.1`/`localhost`, and API calls must carry an `X-Lens: 1` header, which other websites can't send. Lens quits when its window is closed (unless a translation is still running).

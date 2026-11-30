@@ -90,7 +90,7 @@ if (!(Test-Path $Venv)) {
     & $Python -m venv (Join-Path $Install '.venv')
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the Python environment.' }
 }
-& $Venv -m pip install --disable-pip-version-check -q Pillow==11.3.0
+& $Venv -m pip install --disable-pip-version-check -q -r (Join-Path $Install 'desktop\requirements.txt')
 if ($LASTEXITCODE -ne 0) { throw 'Installing Pillow failed.' }
 & $Venv -c "import tkinter"
 if ($LASTEXITCODE -ne 0) { throw 'Python is missing Tkinter. Reinstall Python 3.11 with the "tcl/tk" option ticked.' }
@@ -116,22 +116,10 @@ Step "Downloading $Model (several GB - this can take a while the first time)"
 & $Ollama pull $Model
 if ($LASTEXITCODE -ne 0) { throw 'Model download failed. Check your internet connection and run this again.' }
 
-# 7. Shortcuts
+# 7. Shortcuts (Desktop + Start menu, with the Lens icon)
 Step 'Creating shortcuts'
-$Launcher = Join-Path $Install 'Start-Desktop.ps1'
-$shell = New-Object -ComObject WScript.Shell
-$targets = @(
-    (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Lens.lnk'),
-    (Join-Path ([Environment]::GetFolderPath('Programs')) 'Lens.lnk')
-)
-foreach ($lnk in $targets) {
-    $s = $shell.CreateShortcut($lnk)
-    $s.TargetPath = 'powershell.exe'
-    $s.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Launcher`""
-    $s.WorkingDirectory = $Install
-    $s.Description = 'Lens - offline image translator'
-    $s.Save()
-}
+& $Venv (Join-Path $Install 'desktop\shortcuts.py')
+if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not create shortcuts. You can start Lens with Start-Desktop.ps1.' }
 
 Write-Host "`nDone! Open Lens from the Desktop or Start menu shortcut." -ForegroundColor Green
-Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Launcher`""
+Start-Process -FilePath (Join-Path $Install '.venv\Scripts\pythonw.exe') -ArgumentList "`"$(Join-Path $Install 'desktop\app.py')`"" -WorkingDirectory $Install

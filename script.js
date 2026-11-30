@@ -11,7 +11,7 @@
   const MAX_EDGE = 2000;               // px — keeps small text legible
   const MAX_BYTES = 4.5 * 1024 * 1024; // API image limit is 5 MB each
   const COMBINED_MAX_EDGE = 1600;      // smaller per-page size when sending many at once
-  const MAX_IMAGES = 20;
+  let MAX_IMAGES = 20;                 // raised to 200 in the desktop app
   const CONCURRENCY = 3;               // parallel requests in per-image mode
   const STORAGE_KEY = "lens.apiKey";
   const MAX_REQUEST_BYTES = 30 * 1024 * 1024;
@@ -32,7 +32,113 @@
     clearBtn: $("clearBtn"), translateBtn: $("translateBtn"), status: $("status"),
     emptyState: $("emptyState"), results: $("results"), copyAllBtn: $("copyAllBtn"),
     tpl: $("resultTpl"),
+    engine: $("engine"), engineField: $("engineField"), quality: $("quality"),
+    qualityField: $("qualityField"), keyField: $("keyField"), rememberField: $("rememberField"),
+    modeBadge: $("modeBadge"), updateBtn: $("updateBtn"),
   };
+
+  // ---------- Local (desktop) engine ----------
+  // When Lens Desktop serves this page, /api/status answers and translation can
+  // run on this PC's own vision model: free, offline, no API key.
+  const CLAUDE_MODELS = [...el.model.options].map((o) => ({ value: o.value, label: o.textContent, selected: o.selected }));
+  const LOCAL_LABELS = { "qwen3-vl:8b-instruct": "Qwen3-VL 8B (more accurate)", "qwen3-vl:4b-instruct": "Qwen3-VL 4B (faster, lighter)" };
+  let local = null; // { models: [...] } when running inside Lens Desktop
+  const useLocal = () => local && el.engine.value === "local";
+
+  function fillModels() {
+    const opts = useLocal()
+      ? (local.models.length ? local.models : local.supported).map((m, i) => ({ value: m, label: LOCAL_LABELS[m] || m, selected: i === 0 }))
+      : CLAUDE_MODELS;
+    el.model.innerHTML = "";
+    opts.forEach((o) => el.model.add(new Option(o.label, o.value, o.selected, o.selected)));
+    el.keyField.hidden = el.rememberField.hidden = useLocal();
+    el.qualityField.hidden = !useLocal();
+    el.modeBadge.hidden = !local;
+    if (local) el.modeBadge.textContent = useLocal() ? "● Offline · on this PC" : "● Claude API";
+    document.querySelector(".footer").textContent = useLocal()
+      ? "Running on this PC · Your images never leave your computer."
+      : "Powered by Claude vision · Reads text directly from the image, identifies the language, and translates in context.";
+  }
+
+  async function localApi(path, body, signal) {
+    const res = await fetch(path, body === undefined ? { signal } : {
+      method: "POST", signal, body: JSON.stringify(body),
+      headers: { "content-type": "application/json", "x-lens": "1" },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.error) throw new Error(data.error || `Local engine error (HTTP ${res.status}).`);
+    return data;
+  }
+
+  async function detectLocal() {
+    if (!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+    try {
+      const ctrl = new AbortController();
+      setTimeout(() => ctrl.abort(), 1500);
+      const st = await localApi("/api/status", undefined, ctrl.signal);
+      if (!st.lens) return;
+      local = st;
+    } catch { return; }
+    el.engineField.hidden = false;
+    MAX_IMAGES = 200;
+    document.querySelector(".drop-prompt small").textContent = "Add as many as you like (up to 200) — signs, menus, documents, screenshots, manga, handwriting";
+    el.engine.value = store.get("lens.engine") || "local";
+    if (el.engine.value === "local") openSettings(false);
+    fillModels();
+    if (!local.engine) setStatus("Starting the local AI engine…");
+    else if (!local.models.length) setStatus("No local model downloaded yet. Run the Lens setup again to download one.", "error");
+    setInterval(() => fetch("/api/ping").catch(() => {}), 5000);
+    el.updateBtn.hidden = false;
+    checkUpdates(false);
+  }
+
+  el.engine.addEventListener("change", () => { store.set("lens.engine", el.engine.value); fillModels(); });
+
+  let pendingUpdate = null;
+  async function checkUpdates(manual) {
+    el.updateBtn.disabled = true;
+    try {
+      if (pendingUpdate) {
+        if (!confirm("Install the update now? Lens will reload. Copy any results you want to keep first.")) return;
+        await localApi("/api/update/apply", { expected: pendingUpdate });
+        location.reload();
+        return;
+      }
+      const r = await localApi("/api/update/check");
+      pendingUpdate = r.available ? r.latest : null;
+      el.updateBtn.textContent = pendingUpdate ? "⬆ Install update" : "Check for updates";
+      el.updateBtn.classList.toggle("attention", !!pendingUpdate);
+      if (manual) setStatus(pendingUpdate ? "An update is available." : "Lens is up to date.", "ok");
+    } catch (err) {
+      if (manual) setStatus(`Update check failed: ${err.message}`, "error");
+    } finally { el.updateBtn.disabled = false; }
+  }
+  el.updateBtn.addEventListener("click", () => checkUpdates(true));
+
+  /** Full-resolution bytes for the local engine (it does its own tiling). */
+  function rawBase64(file) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result).split(",")[1]);
+      r.onerror = rej;
+      r.readAsDataURL(file);
+    });
+  }
+
+  async function callLocal(list, combine, onProgress) {
+    const images = [];
+    for (const i of list) images.push({ data: await rawBase64(i.file), mediaType: i.file.type });
+    const timer = setInterval(async () => {
+      try { const st = await localApi("/api/status"); if (st.progress) onProgress(st.progress); } catch { /* ignore */ }
+    }, 1200);
+    try {
+      const r = await localApi("/api/translate", {
+        images, combine, model: activeSettings.model, style: activeSettings.style, quality: activeSettings.quality,
+      });
+      if (!validResult(r)) throw new Error("The local model returned an unexpected answer. Try again.");
+      return r;
+    } finally { clearInterval(timer); }
+  }
 
   /** @type {{id:number,name:string,file:File,base64?:string,mediaType?:string,state:string}[]} */
   let images = [];
@@ -47,7 +153,7 @@
   };
   const savedKey = store.get(STORAGE_KEY);
   if (savedKey) { el.apiKey.value = savedKey; el.remember.checked = true; }
-  else openSettings(true);
+  else if (!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) openSettings(true);
 
   // ---------- Settings ----------
   function openSettings(open) {
@@ -390,7 +496,7 @@ Respond with ONLY a JSON object, no markdown fences, in this exact shape:
 
   async function translate() {
     const apiKey = el.apiKey.value.trim();
-    if (!apiKey) {
+    if (!apiKey && !useLocal()) {
       openSettings(true);
       el.apiKey.focus();
       setStatus("Add your Anthropic API key in Settings first.", "error");
@@ -401,7 +507,7 @@ Respond with ONLY a JSON object, no markdown fences, in this exact shape:
     persistKey();
 
     if (busy) return;
-    activeSettings = { model: el.model.value, style: el.style.value };
+    activeSettings = { model: el.model.value, style: el.style.value, quality: el.quality.value, local: useLocal() };
     busy = true;
     el.translateBtn.classList.add("loading");
     el.results.innerHTML = "";
@@ -447,7 +553,9 @@ Respond with ONLY a JSON object, no markdown fences, in this exact shape:
         setCardState(card, "working", "Translating…");
         renderThumbs();
         try {
-          const r = await callWithRetry(apiKey, [img], 4096);
+          const r = activeSettings.local
+            ? await callLocal([img], false, (m) => setCardState(card, "working", m))
+            : await callWithRetry(apiKey, [img], 4096);
           fillCard(card, r);
           img.state = "done";
         } catch (err) {
@@ -460,7 +568,8 @@ Respond with ONLY a JSON object, no markdown fences, in this exact shape:
         setStatus(`Translating ${done} of ${list.length}…`);
       }
     };
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, list.length) }, worker));
+    const parallel = activeSettings.local ? 1 : CONCURRENCY; // the local model runs one job at a time
+    await Promise.all(Array.from({ length: Math.min(parallel, list.length) }, worker));
 
     setStatus(
       failed
@@ -480,10 +589,15 @@ Respond with ONLY a JSON object, no markdown fences, in this exact shape:
 
     try {
       // Re-encode at a smaller size so many pages fit in one request
-      const pages = [];
-      for (const i of list) pages.push(await prepareImage(i.file, COMBINED_MAX_EDGE));
-      setCardState(card, "working", "Translating…");
-      const r = await callWithRetry(apiKey, pages, 16000);
+      let r;
+      if (activeSettings.local) {
+        r = await callLocal(list, true, (m) => setCardState(card, "working", m));
+      } else {
+        const pages = [];
+        for (const i of list) pages.push(await prepareImage(i.file, COMBINED_MAX_EDGE));
+        setCardState(card, "working", "Translating…");
+        r = await callWithRetry(apiKey, pages, 16000);
+      }
       fillCard(card, r);
       list.forEach((i) => (i.state = "done"));
       setStatus(
@@ -604,4 +718,5 @@ Respond with ONLY a JSON object, no markdown fences, in this exact shape:
   }
 
   renderThumbs();
+  detectLocal();
 })();

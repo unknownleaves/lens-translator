@@ -3,7 +3,19 @@ from pathlib import Path
 import os
 import sys
 import subprocess
-from theme import icon
+from PIL import Image, ImageDraw
+
+
+def icon(size=256):
+    # Matches desktop/lens.svg: dark rounded square, orange half-filled ring.
+    s = 4  # supersample for smooth edges
+    im = Image.new("RGBA", (256 * s, 256 * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, 256 * s - 1, 256 * s - 1), radius=56 * s, fill="#1d1b16")
+    box = (56 * s, 56 * s, 200 * s, 200 * s)
+    d.pieslice(box, -90, 90, fill="#fb7a3c")
+    d.ellipse(box, outline="#fb7a3c", width=20 * s)
+    return im.resize((size, size), Image.Resampling.LANCZOS)
 
 def repair():
     if sys.platform != "win32":
@@ -23,7 +35,7 @@ foreach ($folder in @([Environment]::GetFolderPath('Desktop'),[Environment]::Get
     $s.Arguments='"'+$env:LENS_SHORTCUT_APP+'"'
     $s.WorkingDirectory=$env:LENS_SHORTCUT_ROOT
     $s.IconLocation=$env:LENS_SHORTCUT_ICON+',0'
-    $s.Description='Lens Desktop - Offline Image Translator'
+    $s.Description='Lens - offline image translator'
     $s.Save()
 }
 """

@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 desktop/tessdata/
 .lens-model
+desktop/lens.ico
