@@ -47,7 +47,30 @@ def translate_image(path, ocr, translate):
         if source.width * source.height > 40_000_000:
             raise ValueError("Image exceeds 40 megapixels; split or resize it.")
         image = ImageOps.exif_transpose(source).convert("RGB")
-        text = pytesseract.image_to_string(image, lang=ocr, timeout=120).strip()
-    if not text:
-        raise ValueError("No readable text found.")
-    return text, translate(text)
+        text = ""
+        errors = []
+        for attempt in range(3):
+            try:
+                if attempt == 0:
+                    candidate, mode = image, 3
+                elif attempt == 1:
+                    candidate, mode = ImageOps.autocontrast(ImageOps.grayscale(image)), 11
+                else:
+                    candidate = ImageOps.autocontrast(ImageOps.grayscale(image))
+                    if candidate.width * candidate.height <= 10_000_000:
+                        candidate = candidate.resize((candidate.width * 2, candidate.height * 2), Image.Resampling.LANCZOS)
+                    mode = 6
+                text = pytesseract.image_to_string(candidate, lang=ocr, config=f"--psm {mode}", timeout=60).strip()
+                if text:
+                    break
+            except RuntimeError as exc:
+                errors.append(str(exc))
+        if not text:
+            raise ValueError("OCR failed: " + ("; ".join(errors) if errors else "No readable text after three attempts. Try cropping to the text."))
+    try:
+        english = translate(text)
+        if not isinstance(english, str) or not english.strip():
+            raise ValueError("Empty translation")
+    except Exception as exc:
+        raise RuntimeError(f"Translation failed after OCR succeeded: {exc}") from exc
+    return text, english
