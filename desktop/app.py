@@ -9,7 +9,7 @@ import updater
 import queue
 import json
 from engine import collect
-from vision import MODELS, translate_vision
+from vision import MODELS, translate_vision, ensure_engine
 from PIL import Image, ImageTk, ImageOps
 
 class App:
@@ -180,6 +180,7 @@ class App:
             try:
                 if download:
                     raise RuntimeError("Install models through the Vision setup script.")
+                ensure_engine(model)
                 for i,p in pending:
                     if self.stop.is_set():
                         break
