@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 import threading
+import os
 import queue
 import json
 from engine import collect
@@ -19,7 +20,7 @@ class App:
         self.stop = threading.Event()
         self.busy = False
         self.language = tk.StringVar(value="Auto detect")
-        self.model = tk.StringVar(value=MODELS[0])
+        self.model = tk.StringVar(value=os.environ.get("LENS_MODEL", MODELS[0]))
         self.preview_path = None
         self.preview_photo = None
         self.status = tk.StringVar(value="Add images and select their source language.")
@@ -93,6 +94,9 @@ class App:
                 known.add(p)
                 self.list.insert("end", p.name)
         self.status.set(f"{len(self.paths)} images queued. No fixed batch count limit.")
+        if self.paths and not self.list.curselection():
+            self.list.selection_set(0)
+            self.show()
     def clear(self):
         self.paths.clear()
         self.results.clear()
@@ -122,7 +126,7 @@ class App:
         self.model_combo.configure(state="disabled")
         self.cancel.configure(state="normal")
         self.progress.configure(maximum=max(1,len(pending)), value=0)
-        self.status.set("Preparing local language engine...")
+        self.status.set("Preparing local vision model...")
         def worker():
             try:
                 if download:
