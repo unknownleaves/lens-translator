@@ -9,6 +9,7 @@ import updater
 import queue
 import json
 from engine import collect
+from retry import translate_with_retry
 from vision import MODELS, translate_vision, ensure_engine, installed_models
 from PIL import Image, ImageTk, ImageOps
 
@@ -188,10 +189,15 @@ class App:
                 for i,p in pending:
                     if self.stop.is_set():
                         break
-                    try:
-                        result = translate_vision(p, model, lang)
-                    except Exception as exc:
-                        result = {"error": str(exc)}
+                    def operation(attempt):
+                        if attempt > 1:
+                            ensure_engine(model)
+                        return translate_vision(p, model, lang)
+                    def notify(attempt, maximum, error):
+                        self.events.put(("attempt", p.name, attempt, maximum, error))
+                    result = translate_with_retry(operation, self.stop, notify)
+                    if result is None:
+                        break
                     self.events.put(("result", i, p, result))
                 self.events.put(("done", "Cancelled; completed results retained." if self.stop.is_set() else "Finished. Language ready." if download else "Batch finished. Failed images can be retried."))
             except Exception as exc:
@@ -234,6 +240,9 @@ class App:
                     else:
                         self.root.destroy()
                         return
+                elif event[0] == "attempt":
+                    _, name, attempt, maximum, error = event
+                    self.status.set(f"{name} | Attempt {attempt}/{maximum}" + (f" | Previous error: {error}" if error else ""))
                 elif event[0] == "result":
                     _, i,p,r = event
                     self.results[p] = r
