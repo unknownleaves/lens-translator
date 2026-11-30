@@ -3,11 +3,49 @@ import base64
 import io
 import json
 import urllib.request
+import os
+import shutil
+import subprocess
+import time
 from pathlib import Path
 from PIL import Image, ImageOps
 
 MODELS = ("qwen3-vl:8b-instruct", "qwen3-vl:4b-instruct")
 SCHEMA = {"type":"object","properties":{"original":{"type":"string"},"translation":{"type":"string"},"notes":{"type":"string"},"language":{"type":"string"},"uncertain":{"type":"boolean"}},"required":["original","translation","notes","language","uncertain"]}
+
+def engine_status():
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open("http://127.0.0.1:11434/api/tags", timeout=3) as response:
+        return json.load(response)
+
+def ensure_engine(model):
+    try:
+        status = engine_status()
+    except (OSError, ValueError):
+        executable = shutil.which("ollama")
+        if not executable:
+            candidate = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
+            if candidate.is_file():
+                executable = str(candidate)
+        if not executable:
+            raise RuntimeError("Ollama is not installed or cannot be located. Install Ollama and the selected model first.")
+        env = os.environ.copy()
+        env["OLLAMA_HOST"] = "127.0.0.1:11434"
+        subprocess.Popen([executable, "serve"], env=env, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                status = engine_status()
+                break
+            except (OSError, ValueError):
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Ollama did not start. Open Ollama and check its service before retrying.")
+                time.sleep(1)
+    names = {m.get("name") for m in status.get("models", [])}
+    if model not in names:
+        raise RuntimeError(f"Model {model} is not installed. Run: ollama pull {model}")
 
 def translate_vision(path, model, language):
     if model not in MODELS:
