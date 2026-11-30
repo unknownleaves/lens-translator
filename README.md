@@ -1,5 +1,21 @@
 # Lens — Image to English Translator
 
+## Lens Desktop for Windows (free, offline, no API key)
+
+Open **PowerShell** (Start menu → type "PowerShell") and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/unknownleaves/lens-translator/chatgpt/desktop-offline/Setup-Lens.ps1 | iex
+```
+
+This installs everything it needs (Git, Python 3.11, Ollama and a local AI vision model), puts Lens in `%LOCALAPPDATA%\Lens`, and adds a **Lens** shortcut to your Desktop and Start menu. The first run downloads several GB. After that, translation runs entirely on your PC. Updates: click **Check for updates** in the app, or run the same command again.
+
+Needs Windows 10/11 and at least 8 GB of RAM (16 GB+ uses the larger, more accurate model).
+
+---
+
+## Web version (uses an Anthropic API key)
+
 Translate text in any image into English. Lens uses Claude's vision model to read the text directly from the image, identify the language (including closely related ones), and translate it in context.
 
 ## Features

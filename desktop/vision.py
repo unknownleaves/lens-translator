@@ -18,6 +18,14 @@ def engine_status():
     with opener.open("http://127.0.0.1:11434/api/tags", timeout=3) as response:
         return json.load(response)
 
+def installed_models():
+    """Supported models already downloaded in Ollama (empty if Ollama isn't running)."""
+    try:
+        names = {m.get("name") for m in engine_status().get("models", [])}
+    except (OSError, ValueError):
+        return []
+    return [m for m in MODELS if m in names]
+
 def ensure_engine(model):
     try:
         status = engine_status()

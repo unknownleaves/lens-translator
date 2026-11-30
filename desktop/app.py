@@ -9,7 +9,7 @@ import updater
 import queue
 import json
 from engine import collect
-from vision import MODELS, translate_vision, ensure_engine
+from vision import MODELS, translate_vision, ensure_engine, installed_models
 from PIL import Image, ImageTk, ImageOps
 
 class App:
@@ -26,7 +26,11 @@ class App:
         self.latest_update = None
         self.update_status = tk.StringVar(value="Checking for updates...")
         self.language = tk.StringVar(value="Auto detect")
-        self.model = tk.StringVar(value=os.environ.get("LENS_MODEL", MODELS[0]))
+        preferred = os.environ.get("LENS_MODEL", MODELS[0])
+        available = installed_models()
+        if available and preferred not in available:
+            preferred = available[0]
+        self.model = tk.StringVar(value=preferred)
         self.preview_path = None
         self.preview_photo = None
         self.status = tk.StringVar(value="Add images and select their source language.")
