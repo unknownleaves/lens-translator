@@ -24,7 +24,7 @@ $Python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 Check-Native
 $Data = Join-Path $PSScriptRoot 'desktop\tessdata'
 New-Item -ItemType Directory -Force $Data | Out-Null
-foreach ($Lang in @('eng','spa','fra','deu','ita','por','ara','rus','jpn','chi_sim','heb')) {
+foreach ($Lang in @('eng','spa','fra','deu','ita','por','ara','rus','jpn','chi_sim','heb','kor')) {
     $Target = Join-Path $Data "$Lang.traineddata"
     if (!(Test-Path $Target)) {
         Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$Lang.traineddata" -OutFile "$Target.tmp"
