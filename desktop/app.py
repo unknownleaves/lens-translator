@@ -14,6 +14,7 @@ from vision import MODELS, translate_vision, ensure_engine, installed_models
 from PIL import Image, ImageTk, ImageOps
 import theme
 import time
+import shortcuts
 
 class App:
     def __init__(self, root):
@@ -37,7 +38,14 @@ class App:
         self.latest_update = None
         self.update_status = tk.StringVar(value="Checking for updates...")
         self.language = tk.StringVar(value="Auto detect")
-        preferred = os.environ.get("LENS_MODEL", MODELS[0])
+        model_file = Path(__file__).resolve().parents[1] / ".lens-model"
+        try:
+            configured = model_file.read_text().strip()
+        except OSError:
+            configured = MODELS[0]
+        preferred = os.environ.get("LENS_MODEL", configured)
+        if preferred not in MODELS:
+            preferred = MODELS[0]
         available = installed_models()
         if available and preferred not in available:
             preferred = available[0]
@@ -143,7 +151,16 @@ class App:
         root.after(1000, self.tick)
         root.after(100, self.poll)
         root.after(1500, self.check_updates)
+        root.after(2200, self.repair_shortcuts)
         root.protocol("WM_DELETE_WINDOW", self.close)
+
+    def repair_shortcuts(self):
+        def worker():
+            try:
+                shortcuts.repair()
+            except Exception as exc:
+                self.events.put(("shortcut_error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
 
     def position_panes(self, pane):
         width=pane.winfo_width()
@@ -289,7 +306,9 @@ class App:
         try:
             for _ in range(32):
                 event = self.events.get_nowait()
-                if event[0] == "update_check":
+                if event[0] == "shortcut_error":
+                    self.log.append("Shortcut repair: " + event[1])
+                elif event[0] == "update_check":
                     _, current, latest = event
                     self.update_busy = False
                     self.latest_update = latest if current != latest else None
@@ -310,7 +329,8 @@ class App:
                     try:
                         env = os.environ.copy()
                         env["LENS_MODEL"] = self.model.get()
-                        subprocess.Popen([sys.executable, str(Path(__file__).resolve())], cwd=str(updater.ROOT), env=env)
+                        launcher = Path(sys.executable).with_name("pythonw.exe") if sys.platform == "win32" else Path(sys.executable)
+                        subprocess.Popen([str(launcher if launcher.is_file() else sys.executable), str(Path(__file__).resolve())], cwd=str(updater.ROOT), env=env)
                     except OSError as exc:
                         self.update_busy = False
                         self.update_status.set("Update installed. Close and reopen Lens.")
