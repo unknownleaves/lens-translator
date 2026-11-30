@@ -29,4 +29,5 @@ $env:OLLAMA_HOST = '127.0.0.1:11434'
 if ($LASTEXITCODE -ne 0) { throw 'Model download failed.' }
 & .\.venv\Scripts\python.exe -m compileall -q desktop
 if ($LASTEXITCODE -ne 0) { throw 'Syntax checks failed.' }
+$env:LENS_MODEL = $Model
 & .\.venv\Scripts\python.exe desktop/app.py
