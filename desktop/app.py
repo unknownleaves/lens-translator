@@ -3,6 +3,9 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 import threading
 import os
+import sys
+import subprocess
+import updater
 import queue
 import json
 from engine import collect
@@ -19,6 +22,9 @@ class App:
         self.events = queue.Queue(maxsize=64)
         self.stop = threading.Event()
         self.busy = False
+        self.update_busy = False
+        self.latest_update = None
+        self.update_status = tk.StringVar(value="Checking for updates...")
         self.language = tk.StringVar(value="Auto detect")
         self.model = tk.StringVar(value=os.environ.get("LENS_MODEL", MODELS[0]))
         self.preview_path = None
@@ -36,6 +42,9 @@ class App:
             self.buttons.append(b)
         self.cancel = ttk.Button(controls, text="Cancel", command=self.stop.set, state="disabled")
         self.cancel.pack(side="left")
+        self.update_button = ttk.Button(controls, text="Check for updates", command=self.check_updates)
+        self.update_button.pack(side="right", padx=3)
+        ttk.Label(bar, textvariable=self.update_status).pack(anchor="e")
         self.combo = ttk.Combobox(bar, textvariable=self.language, values=["Auto detect", "Korean", "Japanese", "Chinese", "Spanish", "French", "German", "Arabic", "Hebrew", "Russian", "English"], state="readonly")
         self.combo.pack(anchor="w")
         self.combo.bind("<<ComboboxSelected>>", self.change_language)
@@ -67,7 +76,47 @@ class App:
         self.progress.pack(fill="x", padx=12, pady=8)
         ttk.Label(root, textvariable=self.status, wraplength=1000).pack(anchor="w", padx=12, pady=5)
         root.after(100, self.poll)
+        root.after(1500, self.check_updates)
         root.protocol("WM_DELETE_WINDOW", self.close)
+
+    def check_updates(self):
+        if self.update_busy:
+            return
+        if self.latest_update:
+            self.install_update()
+            return
+        self.update_busy = True
+        self.update_button.configure(state="disabled")
+        self.update_status.set("Checking GitHub for updates...")
+        def worker():
+            try:
+                current, latest = updater.check()
+                self.events.put(("update_check", current, latest))
+            except Exception as exc:
+                self.events.put(("update_error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def install_update(self):
+        if self.busy:
+            messagebox.showinfo("Update", "Finish or cancel the translation batch first.")
+            return
+        if not messagebox.askyesno("Install update", "Install the available update and restart Lens? Export any results you want to keep first. The current queue and unsaved results will be lost."):
+            return
+        expected = self.latest_update
+        self.update_busy = True
+        self.update_button.configure(state="disabled")
+        for b in self.buttons:
+            b.configure(state="disabled")
+        self.combo.configure(state="disabled")
+        self.model_combo.configure(state="disabled")
+        self.update_status.set("Installing update...")
+        def worker():
+            try:
+                updater.apply(expected)
+                self.events.put(("update_installed",))
+            except Exception as exc:
+                self.events.put(("update_error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
 
     def textbox(self, parent, title):
         ttk.Label(parent, text=title, font=("Segoe UI", 11, "bold")).pack(anchor="w")
@@ -110,7 +159,7 @@ class App:
             self.list.insert(i, p.name)
         self.show()
     def launch(self, download):
-        if self.busy:
+        if self.busy or self.update_busy:
             return
         lang = self.language.get()
         model = self.model.get()
@@ -151,7 +200,36 @@ class App:
         try:
             for _ in range(32):
                 event = self.events.get_nowait()
-                if event[0] == "result":
+                if event[0] == "update_check":
+                    _, current, latest = event
+                    self.update_busy = False
+                    self.latest_update = latest if current != latest else None
+                    self.update_button.configure(state="normal", text="Install update" if self.latest_update else "Check for updates")
+                    self.update_status.set(f"Update available: {latest[:8]}" if self.latest_update else f"Up to date | {current[:8]}")
+                elif event[0] == "update_error":
+                    self.update_busy = False
+                    self.latest_update = None
+                    self.update_button.configure(state="normal", text="Check for updates")
+                    self.update_status.set("Update unavailable")
+                    if not self.busy:
+                        for b in self.buttons:
+                            b.configure(state="normal")
+                        self.combo.configure(state="readonly")
+                        self.model_combo.configure(state="readonly")
+                    messagebox.showwarning("Update", event[1])
+                elif event[0] == "update_installed":
+                    try:
+                        env = os.environ.copy()
+                        env["LENS_MODEL"] = self.model.get()
+                        subprocess.Popen([sys.executable, str(Path(__file__).resolve())], cwd=str(updater.ROOT), env=env)
+                    except OSError as exc:
+                        self.update_busy = False
+                        self.update_status.set("Update installed. Close and reopen Lens.")
+                        messagebox.showwarning("Restart", str(exc))
+                    else:
+                        self.root.destroy()
+                        return
+                elif event[0] == "result":
                     _, i,p,r = event
                     self.results[p] = r
                     selected = self.list.curselection()
@@ -219,6 +297,9 @@ class App:
             except OSError as exc:
                 messagebox.showerror("Export failed",str(exc))
     def close(self):
+        if self.update_busy:
+            messagebox.showinfo("Update", "Wait for the update operation to finish before closing.")
+            return
         if not self.busy or messagebox.askyesno("Exit","Stop processing and exit? Unsaved results will be lost."):
             self.stop.set()
             self.root.destroy()
