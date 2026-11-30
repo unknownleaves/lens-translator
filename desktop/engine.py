@@ -2,7 +2,7 @@
 from pathlib import Path
 import os
 os.environ.setdefault("OMP_THREAD_LIMIT", "2")
-LANGUAGES = {"Spanish": ("spa", "es"), "French": ("fra", "fr"), "German": ("deu", "de"), "Italian": ("ita", "it"), "Portuguese": ("por", "pt"), "English": ("eng", "en"), "Arabic": ("ara", "ar"), "Russian": ("rus", "ru"), "Japanese": ("jpn", "ja"), "Chinese (simplified)": ("chi_sim", "zh"), "Hebrew": ("heb", "he")}
+LANGUAGES = {"Spanish": ("spa", "es"), "French": ("fra", "fr"), "German": ("deu", "de"), "Italian": ("ita", "it"), "Portuguese": ("por", "pt"), "English": ("eng", "en"), "Arabic": ("ara", "ar"), "Russian": ("rus", "ru"), "Japanese": ("jpn", "ja"), "Chinese (simplified)": ("chi_sim", "zh"), "Hebrew": ("heb", "he"), "Korean": ("kor", "ko")}
 EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
 def collect(paths):
     seen = set()
