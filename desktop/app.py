@@ -192,7 +192,7 @@ class App:
                     def operation(attempt):
                         if attempt > 1:
                             ensure_engine(model)
-                        return translate_vision(p, model, lang)
+                        return translate_vision(p, model, lang, attempt=attempt, stop=self.stop)
                     def notify(attempt, maximum, error):
                         self.events.put(("attempt", p.name, attempt, maximum, error))
                     result = translate_with_retry(operation, self.stop, notify)
