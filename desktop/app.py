@@ -4,19 +4,24 @@ from pathlib import Path
 import threading
 import queue
 import json
-from engine import LANGUAGES, collect, prepare_language, translate_image
+from engine import collect
+from vision import MODELS, translate_vision
+from PIL import Image, ImageTk, ImageOps
 
 class App:
     def __init__(self, root):
         self.root = root
         root.title("Lens Desktop | Offline translator")
-        root.geometry("1100x720")
+        root.geometry("1450x850")
         self.paths = []
         self.results = {}
         self.events = queue.Queue(maxsize=64)
         self.stop = threading.Event()
         self.busy = False
-        self.language = tk.StringVar(value="Spanish")
+        self.language = tk.StringVar(value="Auto detect")
+        self.model = tk.StringVar(value=MODELS[0])
+        self.preview_path = None
+        self.preview_photo = None
         self.status = tk.StringVar(value="Add images and select their source language.")
         bar = ttk.Frame(root, padding=12)
         bar.pack(fill="x")
@@ -24,19 +29,22 @@ class App:
         controls = ttk.Frame(bar)
         controls.pack(fill="x", pady=10)
         self.buttons = []
-        for label, cmd in [("Add images", self.add), ("Add folder", self.folder), ("Clear", self.clear), ("Download language pack", self.download), ("Translate pending", self.run), ("Export JSON", self.export)]:
+        for label, cmd in [("Add images", self.add), ("Add folder", self.folder), ("Clear", self.clear), ("Translate pending", self.run), ("Export JSON", self.export)]:
             b = ttk.Button(controls, text=label, command=cmd)
             b.pack(side="left", padx=3)
             self.buttons.append(b)
         self.cancel = ttk.Button(controls, text="Cancel", command=self.stop.set, state="disabled")
         self.cancel.pack(side="left")
-        self.combo = ttk.Combobox(bar, textvariable=self.language, values=list(LANGUAGES), state="readonly")
+        self.combo = ttk.Combobox(bar, textvariable=self.language, values=["Auto detect", "Korean", "Japanese", "Chinese", "Spanish", "French", "German", "Arabic", "Hebrew", "Russian", "English"], state="readonly")
         self.combo.pack(anchor="w")
         self.combo.bind("<<ComboboxSelected>>", self.change_language)
+        self.model_combo = ttk.Combobox(bar, textvariable=self.model, values=MODELS, state="readonly", width=28)
+        self.model_combo.pack(anchor="w", pady=3)
+        self.model_combo.bind("<<ComboboxSelected>>", self.change_language)
         pane = ttk.Panedwindow(root, orient="horizontal")
         pane.pack(fill="both", expand=True, padx=12)
         left = ttk.Frame(pane)
-        self.list = tk.Listbox(left, exportselection=False, width=42)
+        self.list = tk.Listbox(left, exportselection=False, width=28)
         horizontal = ttk.Scrollbar(left, orient="horizontal", command=self.list.xview)
         self.list.configure(xscrollcommand=horizontal.set)
         horizontal.pack(side="bottom", fill="x")
@@ -46,9 +54,13 @@ class App:
         self.list.pack(fill="both", expand=True)
         pane.add(left, weight=1)
         right = ttk.Frame(pane)
-        self.original = self.textbox(right, "Original text")
-        self.translation = self.textbox(right, "English translation")
+        self.preview = ttk.Label(right, text="Select an image to preview", anchor="center")
+        self.preview.pack(fill="both", expand=True)
+        output = ttk.Frame(pane)
+        self.translation = self.textbox(output, "English translation")
+        self.original = self.textbox(output, "Original transcription / notes")
         pane.add(right, weight=3)
+        pane.add(output, weight=3)
         self.list.bind("<<ListboxSelect>>", self.show)
         self.progress = ttk.Progressbar(root)
         self.progress.pack(fill="x", padx=12, pady=8)
@@ -97,6 +109,7 @@ class App:
         if self.busy:
             return
         lang = self.language.get()
+        model = self.model.get()
         pending = [] if download else [(i,p) for i,p in enumerate(self.paths) if not self.results.get(p, {}).get("translation")]
         if not download and not pending:
             self.status.set("No pending images.")
@@ -106,18 +119,19 @@ class App:
         for b in self.buttons:
             b.configure(state="disabled")
         self.combo.configure(state="disabled")
+        self.model_combo.configure(state="disabled")
         self.cancel.configure(state="normal")
         self.progress.configure(maximum=max(1,len(pending)), value=0)
         self.status.set("Preparing local language engine...")
         def worker():
             try:
-                ocr, translate = prepare_language(lang, download)
+                if download:
+                    raise RuntimeError("Install models through the Vision setup script.")
                 for i,p in pending:
                     if self.stop.is_set():
                         break
                     try:
-                        original, english = translate_image(p, ocr, translate)
-                        result = {"original": original, "translation": english}
+                        result = translate_vision(p, model, lang)
                     except Exception as exc:
                         result = {"error": str(exc)}
                     self.events.put(("result", i, p, result))
@@ -138,7 +152,7 @@ class App:
                     self.results[p] = r
                     selected = self.list.curselection()
                     self.list.delete(i)
-                    self.list.insert(i, ("[Failed] " if "error" in r else "[Done] ") + p.name)
+                    self.list.insert(i, ("[Failed] " if "error" in r else "[Review] " if r.get("uncertain") else "[Generated] ") + p.name)
                     if selected:
                         self.list.selection_set(selected[0])
                     self.progress.configure(value=float(self.progress["value"]) + 1)
@@ -148,7 +162,7 @@ class App:
                     self.busy = False
                     success = sum("translation" in r for r in self.results.values())
                     failed = sum("error" in r for r in self.results.values())
-                    self.status.set(f"{event[1]} | {success} successful, {failed} failed, {len(self.paths)-success-failed} pending.")
+                    self.status.set(f"{event[1]} | {success} generated (not verified), {failed} failed, {len(self.paths)-success-failed} pending.")
                     if self.paths and not self.list.curselection():
                         index = next((i for i,p in enumerate(self.paths) if "error" in self.results.get(p, {})), 0)
                         self.list.selection_set(index)
@@ -157,6 +171,7 @@ class App:
                     for b in self.buttons:
                         b.configure(state="normal")
                     self.combo.configure(state="readonly")
+                    self.model_combo.configure(state="readonly")
                     self.cancel.configure(state="disabled")
         except queue.Empty:
             pass
@@ -166,7 +181,25 @@ class App:
         result = self.results.get(self.paths[selection[0]], {}) if selection else {}
         if selection and "error" in result:
             self.status.set(f"{self.paths[selection[0]].name}: {result['error']}")
-        for box, value in [(self.original,result.get("original","")), (self.translation,result.get("translation",result.get("error","")))]:
+        path = self.paths[selection[0]] if selection else None
+        if path != self.preview_path:
+            self.preview_path = path
+            self.preview_photo = None
+            try:
+                if path:
+                    with Image.open(path) as source:
+                        if source.width * source.height > 40_000_000:
+                            raise ValueError("Image too large")
+                        image = ImageOps.exif_transpose(source).convert("RGB")
+                        image.thumbnail((480, 620), Image.Resampling.LANCZOS)
+                        self.preview_photo = ImageTk.PhotoImage(image)
+                self.preview.configure(image=self.preview_photo or "", text="" if path else "Select an image")
+            except Exception as exc:
+                self.preview.configure(image="", text=f"Preview unavailable: {exc}")
+        original = result.get("original","")
+        if result.get("notes") or result.get("uncertain"):
+            original += "\n\nReview notes: " + result.get("notes","Uncertain reading")
+        for box, value in [(self.original,original), (self.translation,result.get("translation",result.get("error","")))]:
             box.configure(state="normal")
             box.delete("1.0","end")
             box.insert("1.0",value)
