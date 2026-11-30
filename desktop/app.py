@@ -12,12 +12,21 @@ from engine import collect
 from retry import translate_with_retry
 from vision import MODELS, translate_vision, ensure_engine, installed_models
 from PIL import Image, ImageTk, ImageOps
+import theme
+import time
 
 class App:
     def __init__(self, root):
         self.root = root
         root.title("Lens Desktop | Offline translator")
         root.geometry("1450x850")
+        root.minsize(1000, 640)
+        theme.apply(root)
+        self.app_icon = ImageTk.PhotoImage(theme.icon())
+        root.iconphoto(True, self.app_icon)
+        self.started_at = None
+        self.log = []
+        self.zoom = 1.0
         self.paths = []
         self.results = {}
         self.events = queue.Queue(maxsize=64)
@@ -35,14 +44,30 @@ class App:
         self.preview_path = None
         self.preview_photo = None
         self.status = tk.StringVar(value="Add images and select their source language.")
-        bar = ttk.Frame(root, padding=12)
+        shell = ttk.Frame(root)
+        shell.pack(fill="both", expand=True)
+        nav = ttk.Frame(shell, padding=14)
+        nav.pack(side="left", fill="y")
+        ttk.Label(nav, image=self.app_icon).pack(pady=(8,4))
+        ttk.Label(nav, text="Lens Desktop", style="Title.TLabel").pack()
+        ttk.Label(nav, text="OFFLINE TRANSLATOR", style="Muted.TLabel").pack(pady=(0,20))
+        ttk.Button(nav, text="Translate", style="Accent.TButton", command=lambda: self.list.focus_set()).pack(fill="x", pady=4)
+        ttk.Button(nav, text="Batch queue", command=lambda: self.list.focus_set()).pack(fill="x", pady=4)
+        ttk.Button(nav, text="AI engine", command=self.engine_info).pack(fill="x", pady=4)
+        ttk.Button(nav, text="Settings / updates", command=self.settings).pack(fill="x", pady=4)
+        ttk.Button(nav, text="Processing log", command=self.show_log).pack(fill="x", pady=4)
+        ttk.Label(nav, text="LOCAL AI / PRIVATE INFERENCE", style="Muted.TLabel", wraplength=160).pack(side="bottom", pady=10)
+        workspace = ttk.Frame(shell, padding=(8,8,12,8))
+        workspace.pack(side="left", fill="both", expand=True)
+        bar = ttk.Frame(workspace)
         bar.pack(fill="x")
-        ttk.Label(bar, text="LENS  /  Offline translator", font=("Segoe UI", 18, "bold")).pack(anchor="w")
+        ttk.Label(bar, text="Translation workspace", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(bar, text="Translate images into English using your local AI model.", style="Muted.TLabel").pack(anchor="w")
         controls = ttk.Frame(bar)
         controls.pack(fill="x", pady=10)
         self.buttons = []
         for label, cmd in [("Add images", self.add), ("Add folder", self.folder), ("Clear", self.clear), ("Translate pending", self.run), ("Export JSON", self.export)]:
-            b = ttk.Button(controls, text=label, command=cmd)
+            b = ttk.Button(controls, text=label, command=cmd, style="Accent.TButton" if label == "Translate pending" else "TButton")
             b.pack(side="left", padx=3)
             self.buttons.append(b)
         self.cancel = ttk.Button(controls, text="Cancel", command=self.stop.set, state="disabled")
@@ -50,16 +75,22 @@ class App:
         self.update_button = ttk.Button(controls, text="Check for updates", command=self.check_updates)
         self.update_button.pack(side="right", padx=3)
         ttk.Label(bar, textvariable=self.update_status).pack(anchor="e")
-        self.combo = ttk.Combobox(bar, textvariable=self.language, values=["Auto detect", "Korean", "Japanese", "Chinese", "Spanish", "French", "German", "Arabic", "Hebrew", "Russian", "English"], state="readonly")
-        self.combo.pack(anchor="w")
+        selectors = ttk.Frame(bar)
+        selectors.pack(fill="x", pady=(0,8))
+        ttk.Label(selectors, text="Source language").pack(side="left", padx=(0,6))
+        self.combo = ttk.Combobox(selectors, textvariable=self.language, values=["Auto detect", "Korean", "Japanese", "Chinese", "Spanish", "French", "German", "Arabic", "Hebrew", "Russian", "English"], state="readonly")
+        self.combo.pack(side="left", padx=(0,16))
         self.combo.bind("<<ComboboxSelected>>", self.change_language)
-        self.model_combo = ttk.Combobox(bar, textvariable=self.model, values=MODELS, state="readonly", width=28)
-        self.model_combo.pack(anchor="w", pady=3)
+        ttk.Label(selectors, text="AI model").pack(side="left", padx=(0,6))
+        self.model_combo = ttk.Combobox(selectors, textvariable=self.model, values=MODELS, state="readonly", width=28)
+        self.model_combo.pack(side="left")
         self.model_combo.bind("<<ComboboxSelected>>", self.change_language)
-        pane = ttk.Panedwindow(root, orient="horizontal")
+        pane = ttk.Panedwindow(workspace, orient="horizontal")
         pane.pack(fill="both", expand=True, padx=12)
         left = ttk.Frame(pane)
-        self.list = tk.Listbox(left, exportselection=False, width=28)
+        self.queue_title = tk.StringVar(value="Images (0)")
+        ttk.Label(left, textvariable=self.queue_title, style="Heading.TLabel").pack(anchor="w", pady=8)
+        self.list = tk.Listbox(left, exportselection=False, width=24, bg=theme.FIELD, fg=theme.TEXT, selectbackground="#176183", selectforeground=theme.TEXT, relief="flat", highlightthickness=0, activestyle="none")
         horizontal = ttk.Scrollbar(left, orient="horizontal", command=self.list.xview)
         self.list.configure(xscrollcommand=horizontal.set)
         horizontal.pack(side="bottom", fill="x")
@@ -69,17 +100,37 @@ class App:
         self.list.pack(fill="both", expand=True)
         pane.add(left, weight=1)
         right = ttk.Frame(pane)
-        self.preview = ttk.Label(right, text="Select an image to preview", anchor="center")
-        self.preview.pack(fill="both", expand=True)
+        self.preview_title = tk.StringVar(value="Original image")
+        ttk.Label(right, textvariable=self.preview_title, style="Heading.TLabel").pack(anchor="w", pady=8)
+        tools = ttk.Frame(right)
+        tools.pack(side="bottom", fill="x", pady=6)
+        for label, cmd in [("Prev", lambda: self.navigate(-1)), ("Next", lambda: self.navigate(1)), ("-", lambda: self.adjust_zoom(.8)), ("Fit", lambda: self.adjust_zoom(0)), ("+", lambda: self.adjust_zoom(1.25))]:
+            ttk.Button(tools, text=label, command=cmd).pack(side="left", padx=2)
+        self.canvas = tk.Canvas(right, bg=theme.FIELD, highlightthickness=0, width=300, height=350)
+        vs = ttk.Scrollbar(right, orient="vertical", command=self.canvas.yview)
+        hs = ttk.Scrollbar(right, orient="horizontal", command=self.canvas.xview)
+        self.canvas.configure(yscrollcommand=vs.set, xscrollcommand=hs.set)
+        hs.pack(side="bottom", fill="x")
+        vs.pack(side="right", fill="y")
+        self.canvas.pack(fill="both", expand=True)
+        self.canvas.create_text(150,100,text="Select an image",fill=theme.MUTED)
+        self.canvas.bind("<Configure>", self.resize_preview)
         output = ttk.Frame(pane)
         self.translation = self.textbox(output, "English translation")
         self.original = self.textbox(output, "Original transcription / notes")
         pane.add(right, weight=3)
         pane.add(output, weight=3)
         self.list.bind("<<ListboxSelect>>", self.show)
-        self.progress = ttk.Progressbar(root)
-        self.progress.pack(fill="x", padx=12, pady=8)
-        ttk.Label(root, textvariable=self.status, wraplength=1000).pack(anchor="w", padx=12, pady=5)
+        footer = ttk.Frame(workspace, padding=(8,8))
+        footer.pack(fill="x", before=pane)
+        ttk.Label(footer, text="Processing queue", style="Heading.TLabel").pack(anchor="w")
+        self.progress = ttk.Progressbar(footer)
+        self.progress.pack(fill="x", pady=8)
+        self.metrics = tk.StringVar(value="Ready")
+        ttk.Label(footer, textvariable=self.metrics, style="Muted.TLabel").pack(anchor="w")
+        ttk.Label(footer, textvariable=self.status, wraplength=950).pack(anchor="w", pady=4)
+        footer.pack_configure(side="bottom", before=pane)
+        root.after(1000, self.tick)
         root.after(100, self.poll)
         root.after(1500, self.check_updates)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -124,10 +175,13 @@ class App:
         threading.Thread(target=worker, daemon=True).start()
 
     def textbox(self, parent, title):
-        ttk.Label(parent, text=title, font=("Segoe UI", 11, "bold")).pack(anchor="w")
+        header=ttk.Frame(parent)
+        header.pack(fill="x", pady=6)
+        ttk.Label(header, text=title, style="Heading.TLabel").pack(side="left")
         frame = ttk.Frame(parent)
         frame.pack(fill="both", expand=True)
-        widget = tk.Text(frame, wrap="word", font=("Segoe UI", 12), height=8)
+        widget = tk.Text(frame, wrap="word", font=("Segoe UI", 12), height=8, bg=theme.FIELD, fg=theme.TEXT, insertbackground=theme.TEXT, selectbackground="#176183", relief="flat", highlightthickness=0, padx=12, pady=10)
+        ttk.Button(header, text="Copy", command=lambda: self.copy_text(widget)).pack(side="right")
         scroll = ttk.Scrollbar(frame, command=widget.yview)
         widget.config(yscrollcommand=scroll.set, state="disabled")
         scroll.pack(side="right", fill="y")
@@ -147,12 +201,15 @@ class App:
                 self.paths.append(p)
                 known.add(p)
                 self.list.insert("end", p.name)
+        self.queue_title.set(f"Images ({len(self.paths)})")
         self.status.set(f"{len(self.paths)} images queued. No fixed batch count limit.")
+        self.tick_metrics()
         if self.paths and not self.list.curselection():
             self.list.selection_set(0)
             self.show()
     def clear(self):
         self.paths.clear()
+        self.queue_title.set("Images (0)")
         self.results.clear()
         self.list.delete(0, "end")
         self.show()
@@ -174,6 +231,8 @@ class App:
             return
         self.busy = True
         self.stop.clear()
+        self.started_at = time.monotonic()
+        self.log.clear()
         for b in self.buttons:
             b.configure(state="disabled")
         self.combo.configure(state="disabled")
@@ -243,6 +302,7 @@ class App:
                 elif event[0] == "attempt":
                     _, name, attempt, maximum, error = event
                     self.status.set(f"{name} | Attempt {attempt}/{maximum}" + (f" | Previous error: {error}" if error else ""))
+                    self.log.append(self.status.get())
                 elif event[0] == "result":
                     _, i,p,r = event
                     self.results[p] = r
@@ -253,9 +313,13 @@ class App:
                         self.list.selection_set(selected[0])
                     self.progress.configure(value=float(self.progress["value"]) + 1)
                     self.status.set(f"Processed: {p.name}")
+                    self.log.append(f"{p.name}: {r.get('error', 'Generated')} ({r.get('attempts', 1)} attempts)")
+                    self.list.itemconfig(i, fg="#ff9292" if "error" in r else "#efc479" if r.get("uncertain") else theme.TEAL)
                     self.show()
                 else:
                     self.busy = False
+                    self.tick_metrics()
+                    self.started_at = None
                     success = sum("translation" in r for r in self.results.values())
                     failed = sum("error" in r for r in self.results.values())
                     self.status.set(f"{event[1]} | {success} generated (not verified), {failed} failed, {len(self.paths)-success-failed} pending.")
@@ -280,18 +344,11 @@ class App:
         path = self.paths[selection[0]] if selection else None
         if path != self.preview_path:
             self.preview_path = path
-            self.preview_photo = None
-            try:
-                if path:
-                    with Image.open(path) as source:
-                        if source.width * source.height > 40_000_000:
-                            raise ValueError("Image too large")
-                        image = ImageOps.exif_transpose(source).convert("RGB")
-                        image.thumbnail((480, 620), Image.Resampling.LANCZOS)
-                        self.preview_photo = ImageTk.PhotoImage(image)
-                self.preview.configure(image=self.preview_photo or "", text="" if path else "Select an image")
-            except Exception as exc:
-                self.preview.configure(image="", text=f"Preview unavailable: {exc}")
+            self.zoom = 1.0
+            self.canvas.xview_moveto(0)
+            self.canvas.yview_moveto(0)
+            self.render_preview()
+        self.preview_title.set(path.name if path else "Original image")
         original = result.get("original","")
         if result.get("notes") or result.get("uncertain"):
             original += "\n\nReview notes: " + result.get("notes","Uncertain reading")
@@ -300,6 +357,78 @@ class App:
             box.delete("1.0","end")
             box.insert("1.0",value)
             box.configure(state="disabled")
+    def navigate(self, delta):
+        if not self.paths:
+            return
+        selection=self.list.curselection()
+        index=max(0,min(len(self.paths)-1,(selection[0] if selection else 0)+delta))
+        self.list.selection_clear(0,"end")
+        self.list.selection_set(index)
+        self.list.see(index)
+        self.show()
+
+    def resize_preview(self, event=None):
+        if getattr(self,"resize_job",None):
+            self.root.after_cancel(self.resize_job)
+        self.resize_job=self.root.after(150,self.render_preview)
+
+    def adjust_zoom(self, factor):
+        self.zoom=max(.25,min(4,self.zoom*factor)) if factor else 1.0
+        self.render_preview()
+
+    def render_preview(self):
+        self.resize_job=None
+        self.canvas.delete("all")
+        self.preview_photo=None
+        try:
+            if not self.preview_path:
+                self.canvas.create_text(100,60,text="Select an image",fill=theme.MUTED)
+                return
+            with Image.open(self.preview_path) as source:
+                if source.width*source.height > 40_000_000:
+                    raise ValueError("Image too large")
+                image=ImageOps.exif_transpose(source).convert("RGB")
+                width,height=image.size
+                scale=min(max(100,self.canvas.winfo_width()-12)/width,max(100,self.canvas.winfo_height()-12)/height)*self.zoom
+                scale=min(scale, 4096/max(width,height))
+                image=image.resize((max(1,int(width*scale)),max(1,int(height*scale))),Image.Resampling.LANCZOS)
+                self.preview_photo=ImageTk.PhotoImage(image)
+                self.canvas.create_image(max(0,(self.canvas.winfo_width()-image.width)//2),0,image=self.preview_photo,anchor="nw")
+                self.canvas.configure(scrollregion=(0,0,max(image.width,self.canvas.winfo_width()),image.height))
+        except Exception as exc:
+            self.canvas.create_text(10,20,text=f"Preview unavailable: {exc}",anchor="nw",fill=theme.TEXT,width=250)
+
+    def copy_text(self, widget):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(widget.get("1.0","end-1c"))
+
+    def tick_metrics(self):
+        total=len(self.paths)
+        generated=sum("translation" in r for r in self.results.values())
+        failed=sum("error" in r for r in self.results.values())
+        elapsed=int(time.monotonic()-self.started_at) if self.started_at is not None else 0
+        self.metrics.set(f"{generated} generated  |  {failed} failed  |  {total-generated-failed} pending  |  {elapsed}s elapsed")
+
+    def tick(self):
+        if self.started_at is not None:
+            self.tick_metrics()
+        self.root.after(1000,self.tick)
+
+    def engine_info(self):
+        messagebox.showinfo("AI engine",f"Selected model: {self.model.get()}\nLocal Ollama endpoint: 127.0.0.1:11434\nEngine readiness is checked before translation.")
+
+    def settings(self):
+        messagebox.showinfo("Settings",f"Source: {self.language.get()}\nModel: {self.model.get()}\nUpdates: {self.update_status.get()}\nUse the toolbar to change model or install an update.")
+
+    def show_log(self):
+        window=tk.Toplevel(self.root)
+        window.title("Processing log")
+        window.geometry("760x480")
+        widget=tk.Text(window,bg=theme.FIELD,fg=theme.TEXT,wrap="word")
+        widget.pack(fill="both",expand=True)
+        widget.insert("1.0","\n".join(self.log) or "No processing events yet.")
+        widget.configure(state="disabled")
+
     def export(self):
         if not self.results:
             return
