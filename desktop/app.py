@@ -122,14 +122,13 @@ class App:
         pane.add(output, weight=3)
         self.list.bind("<<ListboxSelect>>", self.show)
         footer = ttk.Frame(workspace, padding=(8,8))
-        footer.pack(fill="x", before=pane)
+        footer.pack(side="bottom", fill="x", before=pane)
         ttk.Label(footer, text="Processing queue", style="Heading.TLabel").pack(anchor="w")
         self.progress = ttk.Progressbar(footer)
         self.progress.pack(fill="x", pady=8)
         self.metrics = tk.StringVar(value="Ready")
         ttk.Label(footer, textvariable=self.metrics, style="Muted.TLabel").pack(anchor="w")
         ttk.Label(footer, textvariable=self.status, wraplength=950).pack(anchor="w", pady=4)
-        footer.pack_configure(side="bottom", before=pane)
         root.after(1000, self.tick)
         root.after(100, self.poll)
         root.after(1500, self.check_updates)
@@ -214,12 +213,15 @@ class App:
         self.list.delete(0, "end")
         self.show()
         self.status.set("Queue cleared.")
+        self.progress.configure(value=0)
+        self.tick_metrics()
     def change_language(self, event=None):
         self.results.clear()
         for i, p in enumerate(self.paths):
             self.list.delete(i)
             self.list.insert(i, p.name)
         self.show()
+        self.tick_metrics()
     def launch(self, download):
         if self.busy or self.update_busy:
             return
@@ -377,8 +379,11 @@ class App:
         self.render_preview()
 
     def render_preview(self):
+        if getattr(self,"resize_job",None):
+            self.root.after_cancel(self.resize_job)
         self.resize_job=None
         self.canvas.delete("all")
+        self.canvas.configure(scrollregion=(0,0,0,0))
         self.preview_photo=None
         try:
             if not self.preview_path:
