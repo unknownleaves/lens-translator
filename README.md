@@ -1,5 +1,7 @@
 # Lens — Image to English Translator
 
+> **Lens is not open source. All rights reserved.** You need the owner's written permission before you use, share or sell it. To ask, [open an issue](https://github.com/unknownleaves/lens-translator/issues). See [LICENSE](LICENSE).
+
 Read the text in any image and get it in English. Lens identifies the language (including close relatives like Spanish/Portuguese or Serbian/Croatian), keeps the original in its own script, and translates it in context.
 
 Lens comes in two forms that share the same interface:
@@ -58,3 +60,7 @@ Requirements: Windows 10/11, 8 GB RAM minimum (16 GB+ recommended). A graphics c
 node --test tests/response.test.cjs
 python -m unittest discover -s desktop -p "test_*.py"
 ```
+
+## Licence
+
+Copyright © 2026 unknownleaves. All rights reserved. Lens is proprietary software. Using, copying, changing, sharing or selling it needs the owner's written permission, and unauthorised use may lead to legal action: see [LICENSE](LICENSE). Third-party components keep their own licences.
